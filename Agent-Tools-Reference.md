@@ -1,199 +1,158 @@
 # Agent Tools Reference
 
-MCP Grid exposes **21 tools** organized into three adapters.
+MCP Grid exposes **21 tools** organized into three groups. Your AI agent uses these to discover, configure, and run MCP servers, OpenAPI-backed APIs, and enterprise workflows.
+
+---
+
+## Key Workflows
+
+### Local Server Lifecycle
+
+```mermaid
+sequenceDiagram
+    participant Agent
+    participant MCP Grid
+    participant Local Server
+
+    Agent->>MCP Grid: discover_servers(category)
+    MCP Grid-->>Agent: Server list
+    Agent->>MCP Grid: configure_server(server_id, config)
+    MCP Grid-->>Agent: instance_id
+    Agent->>MCP Grid: activate_server(instance_id)
+    MCP Grid->>Local Server: Start subprocess
+    Local Server-->>MCP Grid: Tools list
+    MCP Grid-->>Agent: Tools discovered
+    Agent->>MCP Grid: call_tool(instance_id, tool_name, arguments)
+    MCP Grid->>Local Server: Execute tool
+    Local Server-->>MCP Grid: Result
+    MCP Grid-->>Agent: Result
+    Agent->>MCP Grid: deactivate_server(instance_id)
+    MCP Grid->>Local Server: Stop
+```
+
+### OpenAPI Flow
+
+```mermaid
+sequenceDiagram
+    participant Agent
+    participant MCP Grid
+    participant REST API
+
+    Agent->>MCP Grid: import_openapi_spec(source, plugin_name?)
+    MCP Grid-->>Agent: Operations discovered
+    Agent->>MCP Grid: configure_api_auth(plugin_name, credentials)
+    MCP Grid-->>Agent: Auth configured
+    Agent->>MCP Grid: list_api_tools(plugin_name)
+    MCP Grid-->>Agent: Endpoint list
+    Agent->>MCP Grid: call_api_tool(plugin_name, tool_name, arguments)
+    MCP Grid->>REST API: HTTP request
+    REST API-->>MCP Grid: Response
+    MCP Grid-->>Agent: Result
+```
+
+### Enterprise Flow
+
+```mermaid
+sequenceDiagram
+    participant Agent
+    participant MCP Grid
+    participant Platform
+
+    Agent->>MCP Grid: connect_platform(platform_id, urls, token)
+    MCP Grid-->>Agent: Connected
+    Agent->>MCP Grid: list_workflows(platform_id)
+    MCP Grid->>Platform: REST API
+    Platform-->>MCP Grid: Workflow list
+    MCP Grid-->>Agent: Workflows
+    Agent->>MCP Grid: execute_workflow(platform_id, workflow_id, query)
+    MCP Grid->>Platform: WebSocket execution
+    Platform-->>MCP Grid: Results
+    MCP Grid-->>Agent: Execution result
+    Agent->>MCP Grid: disconnect_platform(platform_id)
+```
 
 ---
 
 ## Local MCP Server Management (9 tools)
 
-### `discover_servers`
-Browse servers by category, search, or tag.
+| Tool | Parameters | Returns |
+|------|------------|---------|
+| **discover_servers** | `category?` (string), `search?` (string), `tag?` (string) | JSON: servers list or categories overview |
+| **configure_server** | `server_id` (string), `config?` (string), `session_id?` (string) | JSON: instance_id, config, hint |
+| **activate_server** | `instance_id` (string) | JSON: tools list, state |
+| **call_tool** | `instance_id` (string), `tool_name` (string), `arguments?` (string) | Tool result (varies) |
+| **deactivate_server** | `instance_id` (string) | JSON: confirmation |
+| **get_server_status** | `instance_id?` (string), `session_id?` (string) | JSON: status, uptime, stats |
+| **list_active_tools** | `instance_id?` (string), `session_id?` (string) | JSON: tools by instance |
+| **parallel_call** | `calls_json` (string), `session_id?` (string) | JSON: results array with success/error per call |
+| **import_mcp_config** | `config_json` (string), `source_name?` (string) | JSON: imported servers list |
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `category` | string | No | Filter by category (e.g., 'browser-automation') |
-| `search` | string | No | Search servers by name or description |
-| `tag` | string | No | Filter by tag (e.g., 'browser', 'database') |
+### Parameter Details
 
-### `configure_server`
-Create an instance with specific configuration options.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `server_id` | string | Yes | The server ID from discover_servers |
-| `config` | string | No | JSON string with configuration options |
-| `session_id` | string | No | Agent session identifier (auto-detected) |
-
-### `activate_server`
-Start a configured server instance and discover its tools.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `instance_id` | string | Yes | The instance ID from configure_server |
-
-### `call_tool`
-Execute a tool on an active server instance.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `instance_id` | string | Yes | Target server instance |
-| `tool_name` | string | Yes | Name of the tool to call |
-| `arguments` | string | No | JSON string with tool arguments |
-
-### `deactivate_server`
-Stop an instance and free resources.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `instance_id` | string | Yes | The instance to stop |
-
-### `get_server_status`
-Check instance status and call statistics.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `instance_id` | string | No | Specific instance to check |
-| `session_id` | string | No | Agent session identifier |
-
-### `list_active_tools`
-List all tools available on active instances.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `instance_id` | string | No | Filter to a specific instance |
-| `session_id` | string | No | Agent session identifier |
-
-### `parallel_call`
-Execute multiple tool calls across different instances in parallel.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `calls_json` | string | Yes | JSON array of call objects: `[{"instance_id": "...", "tool_name": "...", "arguments": {...}}]` |
-| `session_id` | string | No | Agent session identifier |
-
-### `import_mcp_config`
-Import servers from standard mcp.json format.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `config_json` | string | Yes | JSON string in mcp.json format |
-| `source_name` | string | No | Label for this import source |
+| Tool | Parameter | Type | Required | Description |
+|------|-----------|------|----------|-------------|
+| discover_servers | category | string | No | Filter by category (e.g. `browser-automation`, `data-analytics`) |
+| discover_servers | search | string | No | Search by name or description |
+| discover_servers | tag | string | No | Filter by tag (e.g. `browser`, `database`) |
+| configure_server | server_id | string | Yes | Server ID from discover_servers |
+| configure_server | config | string | No | JSON with options (e.g. `{"headless": true}`) |
+| configure_server | session_id | string | No | Agent session (auto-detected) |
+| activate_server | instance_id | string | Yes | Instance ID from configure_server |
+| call_tool | instance_id | string | Yes | Target server instance |
+| call_tool | tool_name | string | Yes | Tool to execute |
+| call_tool | arguments | string | No | JSON string with tool arguments |
+| parallel_call | calls_json | string | Yes | JSON array: `[{"instance_id","tool_name","arguments"}]` |
 
 ---
 
 ## OpenAPI-to-MCP Adapter (6 tools)
 
-### `import_openapi_spec`
-Import an OpenAPI/Swagger spec and auto-discover endpoints as tools.
+| Tool | Parameters | Returns |
+|------|------------|---------|
+| **import_openapi_spec** | `source` (string), `plugin_name?` (string), `source_type?` (string) | JSON: operations count, auth schemes, tags |
+| **list_api_tools** | `plugin_name` (string), `search?` (string), `tag?` (string), `show_disabled?` (boolean) | JSON: operations list |
+| **configure_api_auth** | `plugin_name` (string), `credentials` (string) | JSON: configured auth schemes |
+| **customize_api_tool** | `plugin_name` (string), `operation_id` (string), `tool_name?` (string), `tool_description?` (string), `enabled?` (boolean) | JSON: updated operation |
+| **call_api_tool** | `plugin_name` (string), `tool_name` (string), `arguments?` (string) | API response or error JSON |
+| **get_api_tool_schema** | `plugin_name` (string), `tool_name` (string) | JSON: input schema, method, path |
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `source` | string | Yes | URL, file path, or raw JSON/YAML string |
-| `source_type` | string | No | Hint: 'url', 'file', 'string', or 'auto' |
-| `plugin_name` | string | No | Custom name for this API plugin |
+### Parameter Details
 
-### `list_api_tools`
-List all discovered API operations from an imported spec.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `plugin_name` | string | Yes | The plugin name from import_openapi_spec |
-| `search` | string | No | Search operations by name/path/description |
-| `tag` | string | No | Filter by OpenAPI tag |
-| `show_disabled` | boolean | No | Include disabled operations |
-
-### `configure_api_auth`
-Set authentication credentials for an imported API.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `plugin_name` | string | Yes | The plugin name |
-| `credentials` | string | Yes | JSON: `{"BearerAuth": "eyJ...", "ApiKeyAuth": "sk-..."}` |
-
-### `customize_api_tool`
-Rename, re-describe, or enable/disable an API tool.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `plugin_name` | string | Yes | The plugin name |
-| `operation_id` | string | Yes | The operation ID to customize |
-| `tool_name` | string | No | New tool name |
-| `tool_description` | string | No | New description |
-| `enabled` | boolean | No | Enable or disable |
-
-### `call_api_tool`
-Execute an API operation as an MCP tool call.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `plugin_name` | string | Yes | The plugin name |
-| `tool_name` | string | Yes | The tool name from list_api_tools |
-| `arguments` | string | No | JSON string with parameters |
-
-### `get_api_tool_schema`
-Get the full JSON Schema for an API tool's input parameters.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `plugin_name` | string | Yes | The plugin name |
-| `tool_name` | string | Yes | The tool name |
+| Tool | Parameter | Type | Required | Description |
+|------|-----------|------|----------|-------------|
+| import_openapi_spec | source | string | Yes | URL, file path, or raw JSON/YAML |
+| import_openapi_spec | plugin_name | string | No | Custom name (default: API title) |
+| import_openapi_spec | source_type | string | No | `url`, `file`, `string`, or `auto` |
+| configure_api_auth | credentials | string | Yes | JSON: `{"BearerAuth":"token","ApiKeyAuth":"key"}` |
+| customize_api_tool | operation_id | string | Yes | Operation ID to customize |
+| customize_api_tool | tool_name | string | No | New tool name |
+| customize_api_tool | tool_description | string | No | New description |
+| customize_api_tool | enabled | boolean | No | Enable or disable operation |
 
 ---
 
 ## Enterprise Platform Integration (6 tools)
 
-### `connect_platform`
-Connect to an enterprise AI workflow platform with a JWT token.
+| Tool | Parameters | Returns |
+|------|------------|---------|
+| **connect_platform** | `platform_id` (string), `name` (string), `base_url` (string), `api_base_url` (string), `websocket_url` (string), `platform_token` (string), `heartbeat_interval?` (int) | JSON: connection confirmation |
+| **list_workflows** | `platform_id` (string), `search?` (string), `owned_by_me?` (boolean) | JSON: workflow list |
+| **get_workflow_details** | `platform_id` (string), `workflow_id` (string) | JSON: chain definition, components, variables |
+| **execute_workflow** | `platform_id` (string), `workflow_id` (string), `query` (string), `input_variables?` (string), `modelparams?` (string), `conversation_id?` (string) | Execution result |
+| **get_platform_status** | `platform_id?` (string) | JSON: connection status |
+| **disconnect_platform** | `platform_id` (string) | JSON: confirmation |
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `platform_id` | string | Yes | Unique identifier for this connection |
-| `name` | string | Yes | Display name |
-| `base_url` | string | Yes | Platform frontend URL |
-| `api_base_url` | string | Yes | REST API base URL |
-| `websocket_url` | string | Yes | WebSocket gateway URL |
-| `platform_token` | string | Yes | JWT token (stored in memory only) |
-| `heartbeat_interval` | integer | No | Seconds between heartbeats (default: 25) |
+### Parameter Details
 
-### `list_workflows`
-List available workflow chains on a connected platform.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `platform_id` | string | Yes | The platform connection ID |
-| `search` | string | No | Filter by title keyword |
-| `owned_by_me` | boolean | No | Only show user's own workflows |
-
-### `get_workflow_details`
-Get the full definition of a workflow chain.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `platform_id` | string | Yes | The platform connection ID |
-| `workflow_id` | string | Yes | UUID of the workflow |
-
-### `execute_workflow`
-Execute a workflow chain via WebSocket.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `platform_id` | string | Yes | The platform connection ID |
-| `workflow_id` | string | Yes | UUID of the workflow |
-| `query` | string | Yes | The user's prompt/instruction |
-| `input_variables` | string | No | JSON string with template variable values |
-| `modelparams` | string | No | JSON string with per-component config |
-| `conversation_id` | string | No | Continue a previous conversation |
-
-### `get_platform_status`
-Check connection status and token validity.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `platform_id` | string | No | Specific platform to check |
-
-### `disconnect_platform`
-Disconnect from a platform and clear all tokens from memory.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `platform_id` | string | Yes | The platform to disconnect |
+| Tool | Parameter | Type | Required | Description |
+|------|-----------|------|----------|-------------|
+| connect_platform | platform_id | string | Yes | Unique connection label |
+| connect_platform | name | string | Yes | Display name |
+| connect_platform | base_url | string | Yes | Platform frontend URL |
+| connect_platform | api_base_url | string | Yes | REST API base URL |
+| connect_platform | websocket_url | string | Yes | WebSocket gateway URL |
+| connect_platform | platform_token | string | Yes | JWT (stored in memory only) |
+| connect_platform | heartbeat_interval | int | No | Seconds between heartbeats (default: 25) |
+| execute_workflow | query | string | Yes | User prompt/instruction |
+| execute_workflow | input_variables | string | No | JSON with template variable values |
+| execute_workflow | modelparams | string | No | JSON with per-component config |
